@@ -381,11 +381,11 @@ def normalize_gold_prices_to_usd(df_gold, df_exchange):
     """Normalize gold prices to USD using exchange rate data.
 
     Args:
-        df_gold: DataFrame with columns [date, price, currency]
+        df_gold: DataFrame with columns [date, price, currency, source]
         df_exchange: DataFrame with columns [date, usd_per_gbp]
 
     Returns:
-        DataFrame with normalized prices in USD
+        DataFrame with normalized prices in USD and updated source annotations
     """
     df = df_gold.copy()
 
@@ -397,6 +397,13 @@ def normalize_gold_prices_to_usd(df_gold, df_exchange):
     mask = (df["currency"] == "GBP") & df["usd_per_gbp"].notna()
     df.loc[mask, "price"] = df.loc[mask, "price"] * df.loc[mask, "usd_per_gbp"]
     df.loc[mask, "currency"] = "USD"
+
+    # Update source column to indicate normalization
+    if "source" in df.columns:
+        df.loc[mask, "source"] = df.loc[mask, "source"] + " (GBP->USD)"
+        # Mark rows that remain in GBP
+        gbp_mask = df["currency"] == "GBP"
+        df.loc[gbp_mask, "source"] = df.loc[gbp_mask, "source"] + " (GBP)"
 
     # Drop the exchange rate column
     df = df.drop(columns=["usd_per_gbp"])
@@ -435,6 +442,67 @@ def convert_gold_to_silver_ounces(df_gold, df_ratio):
     df = df.drop(columns=["gold_silver_ratio"])
 
     print(f"Added silver ratio for {mask.sum()} records")
+    return df
+
+
+def normalize_gold_prices_to_silver(df_gold, df_ratio):
+    """Normalize gold prices to silver ounces instead of currency.
+
+    This creates an alternative view where the "price" of gold is expressed
+    in ounces of silver, providing a metallic standard that transcends
+    fiat currency fluctuations.
+
+    The gold/silver ratio data is typically annual (Jan 1 each year) from
+    MeasuringWorth, and daily from Yahoo Finance for 2025+. Annual ratios
+    are applied to all dates within the same year.
+
+    Args:
+        df_gold: DataFrame with columns [date, price, currency, source]
+        df_ratio: DataFrame with columns [date, gold_silver_ratio]
+
+    Returns:
+        DataFrame with columns [date, price, source] where price
+        represents how many ounces of silver equal one ounce of gold
+    """
+    df = df_gold.copy()
+
+    # Add year column for merging
+    df["year"] = df["date"].apply(lambda d: d.year)
+
+    # Create ratio lookup by year
+    df_ratio_yearly = df_ratio.copy()
+    df_ratio_yearly["year"] = df_ratio_yearly["date"].apply(lambda d: d.year)
+
+    # For each year, keep the ratio (prefer latest if multiple exist)
+    df_ratio_yearly = df_ratio_yearly.sort_values("date").drop_duplicates(subset=["year"], keep="last")
+    df_ratio_yearly = df_ratio_yearly[["year", "gold_silver_ratio"]]
+
+    # Merge gold/silver ratio data by year
+    df = df.merge(df_ratio_yearly, on="year", how="left")
+
+    # The gold/silver ratio directly tells us how many oz of silver = 1 oz of gold
+    mask = df["gold_silver_ratio"].notna()
+
+    # Create silver-normalized column
+    df.loc[mask, "silver_oz"] = df.loc[mask, "gold_silver_ratio"]
+
+    # Update source annotations
+    if "source" in df.columns:
+        df.loc[mask, "source"] = df.loc[mask, "source"].astype(str) + " (silver-normalized)"
+
+    # Drop intermediate columns and currency (since we're now in silver)
+    cols_to_drop = ["gold_silver_ratio", "price", "year"]
+    if "currency" in df.columns:
+        cols_to_drop.append("currency")
+    df = df.drop(columns=cols_to_drop)
+
+    # Rename for clarity
+    df = df.rename(columns={"silver_oz": "price"})
+
+    # Only keep records with ratio data
+    df = df[df["price"].notna()].copy()
+
+    print(f"Silver-normalized {len(df)} records (applied {len(df_ratio_yearly)} annual ratios to all dates within each year)")
     return df
 
 
@@ -479,9 +547,10 @@ def save_csv(df, source_stats=None, output_dir="data"):
     """Save DataFrame to CSV with timestamp in filename."""
     os.makedirs(output_dir, exist_ok=True)
 
+    # Always save date, price, and source columns (USD-normalized)
     columns_to_save = ["date", "price"]
-    if "currency" in df.columns:
-        columns_to_save.append("currency")
+    if "source" in df.columns:
+        columns_to_save.append("source")
     df_output = df[columns_to_save].copy()
 
     timestamp = datetime.now().strftime("%Y%m%d")
@@ -653,14 +722,12 @@ def main():
                 f"{source}: {stats['count']:,} records ({stats['start']} to {stats['end']})"
             )
 
-    # Save original merged data with mixed currencies
-    filename = save_csv(df_merged, source_stats)
-
     # Load exchange rate and ratio data for normalization
     print("\n=== Creating normalized datasets ===\n")
     exchange_path = os.path.join("data/backfill", "dollar_pound_exchange_latest.csv")
     ratio_path = os.path.join("data/backfill", "gold_silver_ratio_latest.csv")
 
+    # Normalize to USD first, then save as latest.csv
     if os.path.exists(exchange_path):
         print("Loading exchange rate data...")
         df_exchange = pd.read_csv(exchange_path)
@@ -672,18 +739,23 @@ def main():
         print("Creating USD-normalized dataset...")
         df_usd = normalize_gold_prices_to_usd(df_merged, df_exchange)
 
-        # Save USD-normalized data
-        usd_path = os.path.join("data", "gold_usd_normalized.csv")
-        df_usd[["date", "price"]].to_csv(usd_path, index=False)
-        print(f"USD-normalized data saved to {usd_path}")
-
         # Count how many GBP prices remain (those before 1791)
         gbp_remaining = len(df_usd[df_usd["currency"] == "GBP"])
         if gbp_remaining > 0:
             print(f"Note: {gbp_remaining} prices remain in GBP (pre-1791, no exchange rate available)")
     else:
-        print("Exchange rate data not found, skipping USD normalization")
+        print("Exchange rate data not found, using prices as-is")
         df_usd = df_merged
+
+    # Save USD-normalized data as latest.csv (primary dataset)
+    # This contains ONLY date and price columns
+    print("\nSaving primary dataset (latest.csv)...")
+    filename = save_csv(df_usd, source_stats)
+
+    # Also save a copy with the old name for backwards compatibility
+    usd_path = os.path.join("data", "gold_usd_normalized.csv")
+    df_usd[["date", "price"]].to_csv(usd_path, index=False)
+    print(f"Backwards-compatible copy saved to {usd_path}")
 
     if os.path.exists(ratio_path):
         print("\nLoading gold/silver ratio data...")
@@ -709,6 +781,19 @@ def main():
         # Count records with silver ratio
         ratio_count = df_silver["silver_oz_per_gold_oz"].notna().sum()
         print(f"Added silver ratio for {ratio_count} records")
+
+        # Create silver-normalized dataset (alternative view)
+        print("\nCreating silver-normalized dataset (metallic standard)...")
+        df_silver_norm = normalize_gold_prices_to_silver(df_merged, df_ratio)
+
+        # Save silver-normalized data
+        silver_norm_path = os.path.join("data", "gold_silver_normalized.csv")
+        cols_to_save_norm = ["date", "price"]
+        if "source" in df_silver_norm.columns:
+            cols_to_save_norm.append("source")
+        df_silver_norm[cols_to_save_norm].to_csv(silver_norm_path, index=False)
+        print(f"Silver-normalized data saved to {silver_norm_path}")
+        print(f"This dataset expresses gold value in ounces of silver (transcends fiat currency)")
     else:
         print("\nGold/silver ratio data not found, skipping silver conversion")
 
@@ -736,9 +821,10 @@ def main():
         },
         "source_statistics": source_stats,
         "datasets_generated": {
-            "original": "data/latest.csv",
-            "usd_normalized": "data/gold_usd_normalized.csv",
-            "silver_enriched": "data/gold_silver_ratio_enriched.csv"
+            "usd_normalized": "data/latest.csv",
+            "usd_normalized_legacy": "data/gold_usd_normalized.csv",
+            "silver_enriched": "data/gold_silver_ratio_enriched.csv",
+            "silver_normalized": "data/gold_silver_normalized.csv"
         }
     }
 

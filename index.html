@@ -126,14 +126,42 @@
             <strong>Gold/Silver Ratio:</strong> <span id="latestRatio">Loading...</span>
         </div>
 
-        <p><strong>Original dataset (mixed currencies):</strong> <a href="data/latest.csv">data/latest.csv</a></p>
-        <p style="margin-left: 20px; font-size: 14px; color: #666;">CSV with columns: date, price, currency</p>
-
-        <p><strong>USD-normalized dataset:</strong> <a href="data/gold_usd_normalized.csv">data/gold_usd_normalized.csv</a></p>
-        <p style="margin-left: 20px; font-size: 14px; color: #666;">All GBP prices converted to USD using historical exchange rates (1791+). Pre-1791 prices remain in GBP.</p>
+        <p><strong>Primary dataset (USD-normalized):</strong> <a href="data/latest.csv">data/latest.csv</a></p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">
+            CSV with columns: <code>date, price, source</code><br>
+            All prices normalized to USD where possible using historical USD/GBP exchange rates (1791-present).<br>
+            Pre-1791 British prices remain in GBP due to lack of reliable exchange rate data.<br>
+            The <code>source</code> column shows both the data source and normalization status:
+            <ul style="margin: 5px 0 0 20px; padding-left: 20px;">
+                <li><code>measuringworth_british (GBP)</code> - Original GBP price (pre-1791, no conversion available)</li>
+                <li><code>measuringworth_london (GBP->USD)</code> - Converted from GBP to USD using historical exchange rates</li>
+                <li><code>worldbank</code> - Already in USD (no conversion needed)</li>
+                <li><code>yahoo_finance</code> - Already in USD (no conversion needed)</li>
+            </ul>
+        </p>
 
         <p><strong>Silver-enriched dataset:</strong> <a href="data/gold_silver_ratio_enriched.csv">data/gold_silver_ratio_enriched.csv</a></p>
-        <p style="margin-left: 20px; font-size: 14px; color: #666;">Includes gold/silver ratio showing ounces of silver per ounce of gold (1687-present, daily for 2025+)</p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">
+            CSV with columns: <code>date, price, silver_oz_per_gold_oz</code><br>
+            Includes gold/silver ratio showing ounces of silver per ounce of gold (1687-present, daily for 2025+)
+        </p>
+
+        <p><strong>Silver-normalized dataset (metallic standard):</strong> <a href="data/gold_silver_normalized.csv">data/gold_silver_normalized.csv</a></p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">
+            CSV with columns: <code>date, price, source</code><br>
+            Alternative view where gold's "price" is expressed in <strong>ounces of silver</strong>, not currency.<br>
+            This transcends fiat currency fluctuations and reflects historical metallic standards (like U.S. silver redemption).<br>
+            The price column represents how many ounces of silver equal one ounce of gold.<br>
+            <br>
+            <strong>Coverage:</strong> 1,248 records from 1688-present (74% of all gold price data)<br>
+            <ul style="margin: 5px 0 0 20px; padding-left: 20px;">
+                <li>1688-1717: Annual ratios applied to annual gold prices (30 records)</li>
+                <li>1718-1959: Annual ratios applied to annual gold prices (242 records)</li>
+                <li>1960-2024: Annual ratios applied to monthly gold prices (780 records)</li>
+                <li>2025-present: Daily ratios applied to daily gold prices (196 records)</li>
+            </ul>
+            <em>Note: Pre-1688 gold prices (1258-1687, 430 records) cannot be silver-normalized due to lack of historical gold/silver ratio data.</em>
+        </p>
 
         <p style="margin-top: 15px;"><em>All datasets automatically updated daily</em></p>
     </div>
@@ -160,6 +188,8 @@
 
     <div class="section">
         <h2>🔄 Merge Strategy</h2>
+
+        <h3>Gold Price Data:</h3>
         <p><strong>Priority Order:</strong> When dates overlap, we use the following priority (highest first):</p>
         <ol>
             <li><strong>Yahoo Finance</strong> - Daily data, 2025-present (highest priority, most granular current data)</li>
@@ -168,6 +198,26 @@
             <li><strong>MeasuringWorth British</strong> - Annual data, 1257-1717 (fills oldest historical gaps)</li>
         </ol>
         <p>This provides comprehensive historical gold price data spanning nearly 800 years (1257-2025) with increasing granularity over time.</p>
+
+        <h3>Silver Data & Gold/Silver Ratios:</h3>
+        <p>Silver data is NOT merged into the gold price dataset. Instead, it's used to calculate current gold/silver ratios:</p>
+        <ul>
+            <li><strong>Historical ratios (1688-2024)</strong>: From MeasuringWorth (annual, Jan 1 each year)</li>
+            <li><strong>Current ratios (2025-present)</strong>: Calculated by dividing Yahoo Finance gold prices (GC=F) by silver prices (SI=F) daily</li>
+            <li>Both historical and calculated ratios are merged into the <code>gold_silver_ratio_enriched.csv</code> dataset</li>
+            <li>When dates overlap, calculated ratios from Yahoo Finance take priority over historical annual ratios</li>
+        </ul>
+        <p>This approach ensures both gold and silver data remain fresh, with the ratio automatically updating as markets move.</p>
+
+        <h3>Silver-Normalized Dataset Strategy:</h3>
+        <p>The <code>gold_silver_normalized.csv</code> dataset applies gold/silver ratios to gold prices to create a metallic standard view:</p>
+        <ul>
+            <li><strong>Ratio application</strong>: Annual ratios (from MeasuringWorth) are applied to ALL dates within the same year</li>
+            <li><strong>Daily ratios (2025+)</strong>: Daily Yahoo Finance ratios are matched to their specific dates</li>
+            <li><strong>Coverage limitation</strong>: Only dates with ratio data (1688+) can be silver-normalized</li>
+            <li>This provides 1,248 records (74% coverage) vs. 1,678 total gold price records</li>
+        </ul>
+        <p><em>Example: The 2020 annual ratio (72.04) is applied to all 12 monthly World Bank gold prices in 2020, providing a consistent metallic standard for that year.</em></p>
     </div>
 
     <div class="section">
@@ -190,8 +240,11 @@
             <li><strong>World Bank Commodity Prices (1960-2024)</strong>: <a href="https://www.worldbank.org/en/research/commodity-markets">World Bank Pink Sheet</a> (monthly)
                 <br><small>Gold prices in USD per troy ounce</small>
             </li>
-            <li><strong>Yahoo Finance (2025-present)</strong>: <a href="https://finance.yahoo.com/quote/GC=F">Gold Futures (GC=F)</a> (daily)
+            <li><strong>Yahoo Finance Gold (2025-present)</strong>: <a href="https://finance.yahoo.com/quote/GC=F">Gold Futures (GC=F)</a> (daily)
                 <br><small>Current gold futures prices in USD per troy ounce</small>
+            </li>
+            <li><strong>Yahoo Finance Silver (2025-present)</strong>: <a href="https://finance.yahoo.com/quote/SI=F">Silver Futures (SI=F)</a> (daily)
+                <br><small>Silver futures prices used to calculate current gold/silver ratios</small>
             </li>
         </ul>
     </div>

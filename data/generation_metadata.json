@@ -1,6 +1,6 @@
 {
-  "generated_at": "2025-10-13T09:20:35.916869",
-  "generated_at_utc": "2025-10-13T13:20:35.916874Z",
+  "generated_at": "2025-10-13T09:39:37.972812",
+  "generated_at_utc": "2025-10-13T13:39:37.972816Z",
   "total_records": 1678,
   "date_range": {
     "earliest": "1258-01-01",
@@ -40,8 +40,9 @@
     }
   },
   "datasets_generated": {
-    "original": "data/latest.csv",
-    "usd_normalized": "data/gold_usd_normalized.csv",
-    "silver_enriched": "data/gold_silver_ratio_enriched.csv"
+    "usd_normalized": "data/latest.csv",
+    "usd_normalized_legacy": "data/gold_usd_normalized.csv",
+    "silver_enriched": "data/gold_silver_ratio_enriched.csv",
+    "silver_normalized": "data/gold_silver_normalized.csv"
   }
 }
