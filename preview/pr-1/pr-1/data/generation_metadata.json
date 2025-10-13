@@ -1,0 +1,48 @@
+{
+  "generated_at": "2025-10-13T21:29:13.086498",
+  "generated_at_utc": "2025-10-13T21:29:13.086505Z",
+  "total_records": 1678,
+  "date_range": {
+    "earliest": "1258-01-01",
+    "latest": "2025-10-10"
+  },
+  "most_recent_data": {
+    "yahoo_finance_gold": {
+      "latest_date": "2025-10-10",
+      "latest_price": 3975.89990234375
+    },
+    "gold_silver_ratio": {
+      "latest_date": "2025-10-10",
+      "latest_ratio": 84.70535441665112,
+      "source": "calculated from Yahoo Finance"
+    }
+  },
+  "source_statistics": {
+    "measuringworth_british": {
+      "count": 460,
+      "start": "1258-01-01",
+      "end": "1717-01-01"
+    },
+    "measuringworth_london": {
+      "count": 242,
+      "start": "1718-01-01",
+      "end": "1959-01-01"
+    },
+    "worldbank": {
+      "count": 780,
+      "start": "1960-01-01",
+      "end": "2024-12-01"
+    },
+    "yahoo_finance": {
+      "count": 196,
+      "start": "2025-01-02",
+      "end": "2025-10-10"
+    }
+  },
+  "datasets_generated": {
+    "usd_normalized": "data/latest.csv",
+    "usd_normalized_legacy": "data/gold_usd_normalized.csv",
+    "silver_enriched": "data/gold_silver_ratio_enriched.csv",
+    "silver_normalized": "data/gold_silver_normalized.csv"
+  }
+}
