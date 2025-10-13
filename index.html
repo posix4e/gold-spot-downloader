@@ -289,7 +289,26 @@
 
             // Show most recent data
             if (metadata.date_range) {
-                document.getElementById('latestDate').textContent = metadata.date_range.latest || 'N/A';
+                const latestDataDate = new Date(metadata.date_range.latest + 'T00:00:00');
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                latestDataDate.setHours(0, 0, 0, 0);
+
+                const daysDiff = Math.floor((today - latestDataDate) / (1000 * 60 * 60 * 24));
+                const latestDay = latestDataDate.getDay();
+                const isWeekend = (latestDay === 6 || latestDay === 0); // Saturday or Sunday
+                const todayIsWeekend = (today.getDay() === 6 || today.getDay() === 0);
+
+                let dateText = metadata.date_range.latest || 'N/A';
+
+                // If data is from Friday and today is weekend, show weekend icon
+                if (daysDiff >= 1 && daysDiff <= 2 && latestDay === 5 && todayIsWeekend) {
+                    dateText += ' 🌴 (markets closed for weekend)';
+                } else if (daysDiff >= 1) {
+                    dateText += ` (${daysDiff} day${daysDiff > 1 ? 's' : ''} ago)`;
+                }
+
+                document.getElementById('latestDate').textContent = dateText;
             }
 
             // Show latest gold price
