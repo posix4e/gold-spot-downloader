@@ -119,8 +119,16 @@
 
     <div class="section">
         <h2>📥 Download Data</h2>
-        <p><strong>Latest dataset:</strong> <a href="data/latest.csv">data/latest.csv</a> (automatically updated daily)</p>
-        <p><strong>Format:</strong> CSV with columns: date, price, currency</p>
+        <p><strong>Original dataset (mixed currencies):</strong> <a href="data/latest.csv">data/latest.csv</a></p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">CSV with columns: date, price, currency</p>
+
+        <p><strong>USD-normalized dataset:</strong> <a href="data/gold_usd_normalized.csv">data/gold_usd_normalized.csv</a></p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">All GBP prices converted to USD using historical exchange rates (1791+). Pre-1791 prices remain in GBP.</p>
+
+        <p><strong>Silver-enriched dataset:</strong> <a href="data/gold_silver_ratio_enriched.csv">data/gold_silver_ratio_enriched.csv</a></p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">Includes gold/silver ratio showing ounces of silver per ounce of gold (1687+)</p>
+
+        <p style="margin-top: 15px;"><em>All datasets automatically updated daily</em></p>
     </div>
 
     <div class="section">
@@ -161,8 +169,16 @@
             <li><strong>British Official Price (1258-1717)</strong>: <a href="https://www.measuringworth.com/datasets/gold/">MeasuringWorth</a> (annual)
                 <br><small>Citation: Lawrence H. Officer and Samuel H. Williamson, 'The Price of Gold, 1257-1945,' MeasuringWorth, 2025</small>
             </li>
+            <li><strong>Gold/Silver Ratio (1687-present)</strong>: <a href="https://www.measuringworth.com/datasets/gold/">MeasuringWorth</a> (annual)
+                <br><small>Citation: Lawrence H. Officer and Samuel H. Williamson, 'The Price of Gold, 1257-2024,' MeasuringWorth, 2025</small>
+                <br><small>Ratio shows ounces of silver per ounce of gold</small>
+            </li>
             <li><strong>London Market Price (1718-1959)</strong>: <a href="https://www.measuringworth.com/datasets/gold/">MeasuringWorth</a> (annual)
                 <br><small>Citation: Lawrence H. Officer and Samuel H. Williamson, 'The Price of Gold, 1718-2024,' MeasuringWorth, 2025</small>
+            </li>
+            <li><strong>Dollar-Pound Exchange Rate (1791-present)</strong>: <a href="https://www.measuringworth.com/datasets/exchangepound/">MeasuringWorth</a> (annual)
+                <br><small>Citation: Lawrence H. Officer, 'Dollar-Pound Exchange Rate From 1791,' MeasuringWorth, 2025</small>
+                <br><small>Exchange rate shows USD per British pound</small>
             </li>
             <li><strong>World Bank Commodity Prices (1960-2024)</strong>: <a href="https://www.worldbank.org/en/research/commodity-markets">World Bank Pink Sheet</a> (monthly)
                 <br><small>Gold prices in USD per troy ounce</small>
@@ -189,12 +205,26 @@
                 url: 'https://www.measuringworth.com/datasets/gold/',
                 description: 'Oldest gold price data available'
             },
+            'gold_silver_ratio': {
+                name: 'MeasuringWorth - Gold/Silver Ratio',
+                granularity: 'Annual',
+                color: '#C0C0C0',
+                url: 'https://www.measuringworth.com/datasets/gold/',
+                description: 'Gold/silver price ratio (1687-present)'
+            },
             'measuringworth_london': {
                 name: 'MeasuringWorth - London Market Price',
                 granularity: 'Annual',
                 color: '#DAA520',
                 url: 'https://www.measuringworth.com/datasets/gold/',
                 description: 'London market price from 1718'
+            },
+            'dollar_pound_exchange': {
+                name: 'MeasuringWorth - USD/GBP Exchange Rate',
+                granularity: 'Annual',
+                color: '#4169E1',
+                url: 'https://www.measuringworth.com/datasets/exchangepound/',
+                description: 'Dollar-pound exchange rate (1791-present)'
             },
             'worldbank': {
                 name: 'World Bank Commodity Prices',

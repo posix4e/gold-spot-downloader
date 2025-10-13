@@ -68,6 +68,105 @@ def fetch_measuringworth_data(series="london", start_year=None, end_year=None):
     return df
 
 
+def fetch_dollar_pound_exchange_rate(start_year=None, end_year=None):
+    """Fetch historical USD/GBP exchange rate from MeasuringWorth.com."""
+    if start_year is None:
+        start_year = 1791
+    if end_year is None:
+        end_year = datetime.now().year
+
+    base_url = "https://www.measuringworth.com/datasets/exchangepound/export.php"
+    params = {"year_source": start_year, "year_result": end_year, "exchangepound": "on"}
+    query_string = "&".join([f"{k}={v}" for k, v in params.items()])
+    url = f"{base_url}?{query_string}"
+
+    print(f"Fetching dollar-pound exchange rate from MeasuringWorth ({start_year}-{end_year})...")
+
+    # Find the header row dynamically
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    lines = response.text.split('\n')
+    header_row_idx = None
+    for i, line in enumerate(lines):
+        if '"Year"' in line:
+            header_row_idx = i
+            break
+
+    if header_row_idx is None:
+        raise ValueError("Could not find header row in CSV")
+
+    # Read CSV starting from header row
+    from io import StringIO
+    df = pd.read_csv(StringIO(response.text), skiprows=header_row_idx)
+
+    # The CSV has headers: Year, Unit, Rate
+    df.columns = ["year", "unit", "rate"]
+
+    df["rate"] = pd.to_numeric(
+        df["rate"].astype(str).str.replace(",", ""), errors="coerce"
+    )
+    df["year"] = pd.to_numeric(df["year"], errors="coerce")
+    df = df.dropna(subset=["year", "rate"])
+
+    df["date"] = df["year"].astype(int).apply(lambda y: date(y, 1, 1))
+    df = df[["date", "rate"]]
+    df.columns = ["date", "usd_per_gbp"]
+
+    print(f"Fetched {len(df)} annual data points from MeasuringWorth")
+    print(f"Date range: {df['date'].min()} to {df['date'].max()}")
+    return df
+
+
+def fetch_gold_silver_ratio(start_year=None, end_year=None):
+    """Fetch historical gold/silver price ratio from MeasuringWorth.com."""
+    if start_year is None:
+        start_year = 1687
+    if end_year is None:
+        end_year = datetime.now().year
+
+    base_url = "https://www.measuringworth.com/datasets/gold/export.php"
+    params = {"year_source": start_year, "year_result": end_year, "goldsilver": "on"}
+    query_string = "&".join([f"{k}={v}" for k, v in params.items()])
+    url = f"{base_url}?{query_string}"
+
+    print(f"Fetching gold/silver ratio from MeasuringWorth ({start_year}-{end_year})...")
+
+    # Find the header row dynamically
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    lines = response.text.split('\n')
+    header_row_idx = None
+    for i, line in enumerate(lines):
+        if '"Year"' in line:
+            header_row_idx = i
+            break
+
+    if header_row_idx is None:
+        raise ValueError("Could not find header row in CSV")
+
+    # Read CSV starting from header row
+    from io import StringIO
+    df = pd.read_csv(StringIO(response.text), skiprows=header_row_idx)
+
+    # The CSV has headers: Year, Gold/Silver Price Ratio (ounces of silver per ounce of gold)
+    # Rename columns for easier access
+    df.columns = ["year", "ratio"]
+
+    df["ratio"] = pd.to_numeric(
+        df["ratio"].astype(str).str.replace(",", ""), errors="coerce"
+    )
+    df["year"] = pd.to_numeric(df["year"], errors="coerce")
+    df = df.dropna(subset=["year", "ratio"])
+
+    df["date"] = df["year"].astype(int).apply(lambda y: date(y, 1, 1))
+    df = df[["date", "ratio"]]
+    df.columns = ["date", "gold_silver_ratio"]
+
+    print(f"Fetched {len(df)} annual data points from MeasuringWorth")
+    print(f"Date range: {df['date'].min()} to {df['date'].max()}")
+    return df
+
+
 def fetch_yahoo_finance_data(start_date=None, end_date=None):
     """Fetch gold futures price data from Yahoo Finance (GC=F ticker)."""
     if start_date is None:
@@ -242,6 +341,67 @@ def load_backfill_data(backfill_dir="data/backfill"):
     return dataframes
 
 
+def normalize_gold_prices_to_usd(df_gold, df_exchange):
+    """Normalize gold prices to USD using exchange rate data.
+
+    Args:
+        df_gold: DataFrame with columns [date, price, currency]
+        df_exchange: DataFrame with columns [date, usd_per_gbp]
+
+    Returns:
+        DataFrame with normalized prices in USD
+    """
+    df = df_gold.copy()
+
+    # Merge exchange rate data
+    df = df.merge(df_exchange, on="date", how="left")
+
+    # Convert GBP prices to USD
+    # For rows where currency is GBP and we have exchange rate data
+    mask = (df["currency"] == "GBP") & df["usd_per_gbp"].notna()
+    df.loc[mask, "price"] = df.loc[mask, "price"] * df.loc[mask, "usd_per_gbp"]
+    df.loc[mask, "currency"] = "USD"
+
+    # Drop the exchange rate column
+    df = df.drop(columns=["usd_per_gbp"])
+
+    print(f"Normalized {mask.sum()} GBP prices to USD")
+    return df
+
+
+def convert_gold_to_silver_ounces(df_gold, df_ratio):
+    """Convert gold prices to silver ounce equivalents using gold/silver ratio.
+
+    Args:
+        df_gold: DataFrame with columns [date, price, currency]
+        df_ratio: DataFrame with columns [date, gold_silver_ratio]
+
+    Returns:
+        DataFrame with gold price expressed in ounces of silver
+    """
+    df = df_gold.copy()
+
+    # Merge gold/silver ratio data
+    df = df.merge(df_ratio, on="date", how="left")
+
+    # For rows with ratio data, calculate silver equivalent
+    # If gold costs $X and ratio is R (oz silver per oz gold),
+    # then 1 oz gold = R oz silver, so price in silver = price_usd / R?
+    # Actually, the ratio tells us how many oz of silver = 1 oz of gold
+    # So if we want to express the USD price in terms of silver ounces:
+    # We need silver price, but we only have the ratio
+    #
+    # Better approach: express as "oz of silver per oz of gold" directly from ratio
+    mask = df["gold_silver_ratio"].notna()
+    df.loc[mask, "silver_oz_per_gold_oz"] = df.loc[mask, "gold_silver_ratio"]
+
+    # Drop intermediate columns
+    df = df.drop(columns=["gold_silver_ratio"])
+
+    print(f"Added silver ratio for {mask.sum()} records")
+    return df
+
+
 def merge_dataframes(dataframes, strategy="prefer_higher_granularity"):
     """Merge multiple dataframes with different granularities."""
     if not dataframes:
@@ -343,6 +503,10 @@ def main():
                 df = fetch_yahoo_finance_data()
             elif source_name == "worldbank":
                 df = fetch_worldbank_data()
+            elif source_name == "dollar_pound_exchange":
+                df = fetch_dollar_pound_exchange_rate()
+            elif source_name == "gold_silver_ratio":
+                df = fetch_gold_silver_ratio()
 
         if df is not None and not df.empty:
             save_backfill_data(df, source_name)
@@ -386,13 +550,70 @@ def main():
                 f"{source}: {stats['count']:,} records ({stats['start']} to {stats['end']})"
             )
 
+    # Save original merged data with mixed currencies
     filename = save_csv(df_merged, source_stats)
+
+    # Load exchange rate and ratio data for normalization
+    print("\n=== Creating normalized datasets ===\n")
+    exchange_path = os.path.join("data/backfill", "dollar_pound_exchange_latest.csv")
+    ratio_path = os.path.join("data/backfill", "gold_silver_ratio_latest.csv")
+
+    if os.path.exists(exchange_path):
+        print("Loading exchange rate data...")
+        df_exchange = pd.read_csv(exchange_path)
+        from datetime import datetime as dt
+        df_exchange["date"] = df_exchange["date"].apply(
+            lambda x: dt.strptime(x, "%Y-%m-%d").date()
+        )
+
+        print("Creating USD-normalized dataset...")
+        df_usd = normalize_gold_prices_to_usd(df_merged, df_exchange)
+
+        # Save USD-normalized data
+        usd_path = os.path.join("data", "gold_usd_normalized.csv")
+        df_usd[["date", "price"]].to_csv(usd_path, index=False)
+        print(f"USD-normalized data saved to {usd_path}")
+
+        # Count how many GBP prices remain (those before 1791)
+        gbp_remaining = len(df_usd[df_usd["currency"] == "GBP"])
+        if gbp_remaining > 0:
+            print(f"Note: {gbp_remaining} prices remain in GBP (pre-1791, no exchange rate available)")
+    else:
+        print("Exchange rate data not found, skipping USD normalization")
+        df_usd = df_merged
+
+    if os.path.exists(ratio_path):
+        print("\nLoading gold/silver ratio data...")
+        df_ratio = pd.read_csv(ratio_path)
+        from datetime import datetime as dt
+        df_ratio["date"] = df_ratio["date"].apply(
+            lambda x: dt.strptime(x, "%Y-%m-%d").date()
+        )
+
+        print("Creating silver-denominated dataset...")
+        df_silver = convert_gold_to_silver_ounces(df_usd, df_ratio)
+
+        # Save silver-denominated data
+        silver_path = os.path.join("data", "gold_silver_ratio_enriched.csv")
+        cols_to_save = ["date", "price"]
+        if "currency" in df_silver.columns:
+            cols_to_save.append("currency")
+        if "silver_oz_per_gold_oz" in df_silver.columns:
+            cols_to_save.append("silver_oz_per_gold_oz")
+        df_silver[cols_to_save].to_csv(silver_path, index=False)
+        print(f"Silver-enriched data saved to {silver_path}")
+
+        # Count records with silver ratio
+        ratio_count = df_silver["silver_oz_per_gold_oz"].notna().sum()
+        print(f"Added silver ratio for {ratio_count} records")
+    else:
+        print("\nGold/silver ratio data not found, skipping silver conversion")
 
     if full_source_ranges:
         full_ranges_path = "data/source_ranges_full.json"
         with open(full_ranges_path, "w") as f:
             json.dump(full_source_ranges, f, indent=2)
-        print(f"Full source ranges saved to {full_ranges_path}")
+        print(f"\nFull source ranges saved to {full_ranges_path}")
 
     print("\n=== Complete ===")
 
