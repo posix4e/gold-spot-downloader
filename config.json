@@ -57,6 +57,17 @@
       "requires_api_key": false,
       "notes": "Gold futures (GC=F) from Yahoo Finance. Fills gap from 2025-present. Free, no API key required."
     },
+    "yahoo_silver": {
+      "enabled": true,
+      "granularity": "daily",
+      "date_range": {
+        "start": "2025-01-01",
+        "end": "auto"
+      },
+      "url": "https://finance.yahoo.com/quote/SI=F",
+      "requires_api_key": false,
+      "notes": "Silver futures (SI=F) from Yahoo Finance. Used to calculate current gold/silver ratios (2025-present). Free, no API key required."
+    },
     "dollar_pound_exchange": {
       "enabled": true,
       "granularity": "annual",

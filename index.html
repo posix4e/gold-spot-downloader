@@ -119,6 +119,13 @@
 
     <div class="section">
         <h2>📥 Download Data</h2>
+        <div id="lastUpdated" style="background: #f0f8ff; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-size: 14px;">
+            <strong>Last Updated:</strong> <span id="updateTime">Loading...</span><br>
+            <strong>Most Recent Data:</strong> <span id="latestDate">Loading...</span> |
+            <strong>Gold Price:</strong> <span id="latestPrice">Loading...</span> |
+            <strong>Gold/Silver Ratio:</strong> <span id="latestRatio">Loading...</span>
+        </div>
+
         <p><strong>Original dataset (mixed currencies):</strong> <a href="data/latest.csv">data/latest.csv</a></p>
         <p style="margin-left: 20px; font-size: 14px; color: #666;">CSV with columns: date, price, currency</p>
 
@@ -126,7 +133,7 @@
         <p style="margin-left: 20px; font-size: 14px; color: #666;">All GBP prices converted to USD using historical exchange rates (1791+). Pre-1791 prices remain in GBP.</p>
 
         <p><strong>Silver-enriched dataset:</strong> <a href="data/gold_silver_ratio_enriched.csv">data/gold_silver_ratio_enriched.csv</a></p>
-        <p style="margin-left: 20px; font-size: 14px; color: #666;">Includes gold/silver ratio showing ounces of silver per ounce of gold (1687+)</p>
+        <p style="margin-left: 20px; font-size: 14px; color: #666;">Includes gold/silver ratio showing ounces of silver per ounce of gold (1687-present, daily for 2025+)</p>
 
         <p style="margin-top: 15px;"><em>All datasets automatically updated daily</em></p>
     </div>
@@ -210,7 +217,14 @@
                 granularity: 'Annual',
                 color: '#C0C0C0',
                 url: 'https://www.measuringworth.com/datasets/gold/',
-                description: 'Gold/silver price ratio (1687-present)'
+                description: 'Gold/silver price ratio (1687-2024, annual)'
+            },
+            'yahoo_silver': {
+                name: 'Yahoo Finance - Silver Futures',
+                granularity: 'Daily',
+                color: '#B8B8B8',
+                url: 'https://finance.yahoo.com/quote/SI=F',
+                description: 'Silver futures for calculating current ratios (2025-present)'
             },
             'measuringworth_london': {
                 name: 'MeasuringWorth - London Market Price',
@@ -245,14 +259,17 @@
         // Load and display data
         Promise.all([
             fetch('data/source_ranges_full.json').then(r => r.json()),
-            fetch('data/source_stats.json').then(r => r.json())
+            fetch('data/source_stats.json').then(r => r.json()),
+            fetch('data/generation_metadata.json').then(r => r.json())
         ])
-            .then(([fullRanges, usedStats]) => {
+            .then(([fullRanges, usedStats, metadata]) => {
                 console.log('Loaded full ranges:', fullRanges);
                 console.log('Loaded used stats:', usedStats);
+                console.log('Loaded metadata:', metadata);
                 createTimeline(fullRanges);
                 createLegend(fullRanges, usedStats);
                 createCoverageSummary(usedStats);
+                updateMetadata(metadata);
             })
             .catch(error => {
                 console.error('Error loading source data:', error);
@@ -262,6 +279,32 @@
                     : '<p style="color: #999; text-align: center;">Source statistics will appear here after running the update script.</p>';
                 document.getElementById('legendContainer').innerHTML = errorMsg;
             });
+
+        function updateMetadata(metadata) {
+            if (!metadata) return;
+
+            // Format the update time
+            const updateDate = new Date(metadata.generated_at);
+            document.getElementById('updateTime').textContent = updateDate.toLocaleString();
+
+            // Show most recent data
+            if (metadata.date_range) {
+                document.getElementById('latestDate').textContent = metadata.date_range.latest || 'N/A';
+            }
+
+            // Show latest gold price
+            if (metadata.most_recent_data && metadata.most_recent_data.yahoo_finance_gold) {
+                const price = metadata.most_recent_data.yahoo_finance_gold.latest_price;
+                document.getElementById('latestPrice').textContent = price ? `$${price.toFixed(2)} USD` : 'N/A';
+            }
+
+            // Show latest gold/silver ratio
+            if (metadata.most_recent_data && metadata.most_recent_data.gold_silver_ratio) {
+                const ratio = metadata.most_recent_data.gold_silver_ratio.latest_ratio;
+                const source = metadata.most_recent_data.gold_silver_ratio.source;
+                document.getElementById('latestRatio').textContent = ratio ? `${ratio.toFixed(2)} (${source})` : 'N/A';
+            }
+        }
 
         function createTimeline(stats) {
             const ctx = document.getElementById('timelineChart').getContext('2d');
